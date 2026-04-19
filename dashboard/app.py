@@ -368,4 +368,6 @@ def _background_updater():
 if __name__ == "__main__":
     t = threading.Thread(target=_background_updater, daemon=True)
     t.start()
-    app.run(debug=False, port=5050)
+    import os
+    port = int(os.environ.get("PORT", 5050))
+    app.run(debug=False, host="0.0.0.0", port=port)

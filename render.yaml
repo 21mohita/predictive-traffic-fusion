@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: traffic-fusion-ai
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py --mode dashboard
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.9.13

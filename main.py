@@ -98,15 +98,14 @@ def run_live(stream_url):
 def run_dashboard():
     print("\n=== Traffic Fusion — DASHBOARD MODE ===")
     print("Open http://localhost:5050 in your browser.\n")
-    # BUG FIX: os.chdir breaks relative imports when dirname is empty string.
-    # Use abspath to always get a real path.
     base_dir = os.path.abspath(os.path.dirname(__file__) or ".")
     os.chdir(base_dir)
     from dashboard.app import app, _background_updater
     import threading
     t = threading.Thread(target=_background_updater, daemon=True)
     t.start()
-    app.run(debug=False, port=5050)
+    port = int(os.environ.get("PORT", 5050))
+    app.run(debug=False, host="0.0.0.0", port=port)
 
 
 if __name__ == "__main__":
