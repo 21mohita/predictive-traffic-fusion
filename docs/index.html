@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Traffic Fusion AI — Predictive Congestion Dashboard</title>
+
+  <!-- Leaflet for map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',Arial,sans-serif;background:#0f172a;color:#e2e8f0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+    /* TOP BAR */
+    #topbar{background:#1e293b;border-bottom:2px solid #e94560;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;flex-wrap:wrap;gap:8px}
+    #topbar h1{font-size:1rem;color:#e94560;letter-spacing:1px}
+    #kpi-row{display:flex;gap:10px}
+    .kpi{background:#0f3460;border:1px solid #334155;border-radius:8px;padding:5px 14px;text-align:center;min-width:80px}
+    .kpi-label{font-size:0.6rem;color:#94a3b8;text-transform:uppercase;letter-spacing:1px}
+    .kpi-value{font-size:1.3rem;font-weight:700;color:#e94560;line-height:1.2}
+    #refresh-time{font-size:0.7rem;color:#64748b}
+
+    /* MAIN */
+    #main{display:flex;flex:1;overflow:hidden}
+
+    /* MAP */
+    #map{flex:1;z-index:1}
+
+    /* LEGEND */
+    #legend{position:absolute;bottom:24px;left:12px;background:rgba(15,23,42,0.93);border:1px solid #334155;border-radius:8px;padding:10px 14px;z-index:999;font-size:0.75rem}
+    #legend h4{color:#94a3b8;margin-bottom:6px;font-size:0.65rem;text-transform:uppercase;letter-spacing:1px}
+    .leg-row{display:flex;align-items:center;gap:7px;margin:3px 0}
+    .leg-dot{width:13px;height:13px;border-radius:50%;flex-shrink:0}
+
+    /* SIDE PANEL */
+    #side{width:350px;background:#1e293b;border-left:1px solid #334155;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+    #side h2{padding:10px 14px;font-size:0.75rem;text-transform:uppercase;letter-spacing:1px;color:#94a3b8;border-bottom:1px solid #334155;flex-shrink:0}
+    #seg-list{overflow-y:auto;flex:1}
+    #seg-list::-webkit-scrollbar{width:4px}
+    #seg-list::-webkit-scrollbar-thumb{background:#334155;border-radius:2px}
+
+    /* SEGMENT CARD */
+    .card{border-bottom:1px solid #1e3a5f;padding:11px 14px;cursor:pointer;transition:background .15s}
+    .card:hover{background:#0f3460}
+    .card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+    .card-name{font-weight:600;font-size:0.88rem}
+    .badge{font-size:0.65rem;font-weight:700;padding:2px 8px;border-radius:12px;color:#fff}
+    .card-meta{display:flex;gap:10px;font-size:0.72rem;color:#94a3b8;margin-bottom:7px;flex-wrap:wrap}
+    .anomaly-box{background:#7f1d1d;border:1px solid #ef4444;border-radius:5px;padding:3px 7px;font-size:0.68rem;color:#fca5a5;margin-bottom:5px}
+    .fp-box{font-size:0.67rem;color:#fbbf24;margin-bottom:4px}
+    .fc-row{display:flex;gap:5px}
+    .fc{flex:1;background:#0f172a;border:1px solid #334155;border-radius:5px;padding:4px 3px;text-align:center;font-size:0.65rem}
+    .fc-t{color:#64748b;margin-bottom:1px}
+    .fc-l{font-weight:700;font-size:0.82rem}
+    .fc-p{color:#94a3b8;font-size:0.62rem}
+
+    /* TICKER */
+    #ticker{background:#0f3460;border-top:1px solid #334155;padding:5px 14px;font-size:0.7rem;color:#94a3b8;flex-shrink:0;white-space:nowrap;overflow:hidden}
+    #ticker span{display:inline-block;animation:scroll 30s linear infinite}
+    @keyframes scroll{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}
+
+    /* MODAL */
+    #modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2000;align-items:center;justify-content:center}
+    #modal-overlay.show{display:flex}
+    #modal{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:24px;max-width:420px;width:90%;position:relative}
+    #modal h3{color:#e94560;margin-bottom:12px}
+    #modal-close{position:absolute;top:10px;right:14px;background:none;border:none;color:#94a3b8;font-size:1.2rem;cursor:pointer}
+    .modal-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #334155;font-size:0.82rem}
+    .modal-row:last-child{border:none}
+    .modal-label{color:#94a3b8}
+    .modal-val{font-weight:600}
+  </style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <h1>&#128246; Traffic Fusion AI — Predictive Congestion Dashboard</h1>
+  <div id="kpi-row">
+    <div class="kpi"><div class="kpi-label">Segments</div><div class="kpi-value" id="k-total">6</div></div>
+    <div class="kpi"><div class="kpi-label">Hotspots L4+</div><div class="kpi-value" id="k-hot" style="color:#ef4444">—</div></div>
+    <div class="kpi"><div class="kpi-label">Anomalies</div><div class="kpi-value" id="k-ano" style="color:#f97316">—</div></div>
+    <div class="kpi"><div class="kpi-label">Avg Level</div><div class="kpi-value" id="k-avg" style="color:#f97316">—</div></div>
+  </div>
+  <div id="refresh-time">Simulating live data...</div>
+</div>
+
+<!-- MAIN -->
+<div id="main" style="position:relative">
+  <div id="map"></div>
+
+  <!-- LEGEND -->
+  <div id="legend">
+    <h4>Congestion Level</h4>
+    <div class="leg-row"><div class="leg-dot" style="background:#22c55e"></div>L1 — Free Flow</div>
+    <div class="leg-row"><div class="leg-dot" style="background:#86efac"></div>L2 — Light</div>
+    <div class="leg-row"><div class="leg-dot" style="background:#f97316"></div>L3 — Moderate</div>
+    <div class="leg-row"><div class="leg-dot" style="background:#ef4444"></div>L4 — Heavy</div>
+    <div class="leg-row"><div class="leg-dot" style="background:#7f1d1d"></div>L5 — Standstill</div>
+    <div style="margin-top:7px;color:#64748b;font-size:0.62rem">&#9679; Click circle for details<br>&#9679; Updates every 10s</div>
+  </div>
+
+  <!-- SIDE PANEL -->
+  <div id="side">
+    <h2>&#128205; Live Road Segments — Bangalore</h2>
+    <div id="seg-list"></div>
+  </div>
+</div>
+
+<!-- TICKER -->
+<div id="ticker"><span id="ticker-text">Loading traffic intelligence feed...</span></div>
+
+<!-- MODAL -->
+<div id="modal-overlay">
+  <div id="modal">
+    <button id="modal-close" onclick="closeModal()">&#10005;</button>
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const SEGMENTS = [
+  {id:"MG_Road_N",      name:"MG Road North",     lat:12.9758, lng:77.6095, dlat:12.9800, dlng:77.6100},
+  {id:"Silk_Board",     name:"Silk Board Junction",lat:12.9177,lng:77.6228, dlat:12.9150, dlng:77.6270},
+  {id:"Hebbal_Flyover", name:"Hebbal Flyover",     lat:13.0358, lng:77.5970, dlat:13.0400, dlng:77.5990},
+  {id:"Koramangala",    name:"Koramangala 5th Blk",lat:12.9352,lng:77.6245, dlat:12.9380, dlng:77.6280},
+  {id:"Whitefield",     name:"Whitefield Main Rd", lat:12.9698, lng:77.7499, dlat:12.9720, dlng:77.7530},
+  {id:"Electronic_City",name:"Electronic City",    lat:12.8399, lng:77.6770, dlat:12.8420, dlng:77.6800},
+];
+
+const LEVEL_COLORS = {1:"#22c55e",2:"#86efac",3:"#f97316",4:"#ef4444",5:"#7f1d1d"};
+const LEVEL_LABELS = {1:"Free Flow",2:"Light",3:"Moderate",4:"Heavy",5:"Standstill"};
+
+// Weighted random congestion — realistic distribution
+function randLevel(){return [1,1,2,2,2,3,3,3,4,4,5][Math.floor(Math.random()*11)]}
+function randFloat(a,b){return +(Math.random()*(b-a)+a).toFixed(3)}
+function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a}
+
+function genForecasts(base){
+  return [15,30,45].map(h=>{
+    let lvl=Math.max(1,Math.min(5,base+Math.round(randFloat(-0.5,0.8))));
+    let p=Math.max(0,Math.min(1,((lvl-1)/4)+randFloat(-0.05,0.05)));
+    return {h,lvl,p:+p.toFixed(3)};
+  });
+}
+
+function genState(){
+  return SEGMENTS.map(s=>{
+    const lvl=randLevel();
+    const anomaly=Math.random()<0.08;
+    const fp=Math.random()<0.05;
+    const density=randFloat(0.05,0.6);
+    const flow=randInt(2,25);
+    const speed=randFloat(0.1,1.0);
+    const conf=randFloat(0.6,0.95);
+    let notes="Normal conditions.";
+    if(anomaly) notes="Stalled vehicle detected on camera.";
+    else if(fp) notes="Maps alert filtered — CCTV shows clear road.";
+    return {...s,lvl,anomaly,fp,density,flow,speed,conf,notes,forecasts:genForecasts(lvl)};
+  });
+}
+
+// ── MAP SETUP ─────────────────────────────────────────────────────────────────
+const map = L.map('map').setView([12.9716,77.5946],12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+  attribution:'&copy; OpenStreetMap &copy; CARTO', maxZoom:19
+}).addTo(map);
+
+let circles={}, polylines={};
+
+function updateMap(state){
+  state.forEach(seg=>{
+    const color=LEVEL_COLORS[seg.lvl];
+    const radius=10+seg.lvl*5;
+    const popup=`<div style="font-family:Arial;min-width:200px">
+      <b>${seg.name}</b><br>
+      <span style="background:${color};color:#fff;padding:1px 7px;border-radius:10px;font-size:11px">${LEVEL_LABELS[seg.lvl]} (L${seg.lvl})</span><br><br>
+      ${seg.anomaly?`<div style="background:#7f1d1d;color:#fca5a5;padding:3px 6px;border-radius:4px;font-size:11px;margin-bottom:5px">&#9888; ANOMALY DETECTED</div>`:''}
+      <b>CCTV:</b> Density ${seg.density} | Flow ${seg.flow} veh/min<br>
+      <b>Maps:</b> Speed ${(seg.speed*100).toFixed(0)}% of free-flow<br><br>
+      <b>LSTM Forecast:</b><br>
+      ${seg.forecasts.map(f=>`+${f.h}min → L${f.lvl} (${(f.p*100).toFixed(0)}% jam)`).join('<br>')}
+      <br><br><span style="color:#888;font-size:10px">Confidence: ${(seg.conf*100).toFixed(0)}%</span>
+    </div>`;
+
+    if(circles[seg.id]){
+      circles[seg.id].setStyle({color,fillColor:color});
+      circles[seg.id].setRadius(radius);
+      circles[seg.id].bindPopup(popup);
+      polylines[seg.id].setStyle({color});
+    } else {
+      circles[seg.id]=L.circleMarker([seg.lat,seg.lng],{
+        radius,color,fillColor:color,fillOpacity:0.85,weight:2
+      }).bindPopup(popup)
+        .bindTooltip(`<b>${seg.name}</b> — ${LEVEL_LABELS[seg.lvl]}`,{sticky:true})
+        .addTo(map);
+      polylines[seg.id]=L.polyline([[seg.lat,seg.lng],[seg.dlat,seg.dlng]],{
+        color,weight:5,opacity:0.85
+      }).addTo(map);
+    }
+  });
+}
+
+// ── SIDE PANEL ────────────────────────────────────────────────────────────────
+function updatePanel(state){
+  const list=document.getElementById('seg-list');
+  list.innerHTML=state.map(seg=>{
+    const color=LEVEL_COLORS[seg.lvl];
+    const label=LEVEL_LABELS[seg.lvl];
+    const anomalyHtml=seg.anomaly?`<div class="anomaly-box">&#9888; ANOMALY — ${seg.notes}</div>`:'';
+    const fpHtml=seg.fp?`<div class="fp-box">&#9432; False positive filtered by fusion layer</div>`:'';
+    const fcHtml=seg.forecasts.map(f=>`
+      <div class="fc">
+        <div class="fc-t">+${f.h}min</div>
+        <div class="fc-l" style="color:${LEVEL_COLORS[f.lvl]}">L${f.lvl}</div>
+        <div class="fc-p">${(f.p*100).toFixed(0)}% jam</div>
+      </div>`).join('');
+    return `<div class="card" onclick="showModal('${seg.id}')">
+      <div class="card-header">
+        <span class="card-name">${seg.name}</span>
+        <span class="badge" style="background:${color}">${label}</span>
+      </div>
+      ${anomalyHtml}${fpHtml}
+      <div class="card-meta">
+        <span>&#128663; ${seg.density} density</span>
+        <span>&#10145; ${seg.flow} veh/min</span>
+        <span>&#128337; ${(seg.speed*100).toFixed(0)}% speed</span>
+      </div>
+      <div style="font-size:0.67rem;color:#64748b;margin-bottom:5px">Confidence: ${(seg.conf*100).toFixed(0)}% | ${seg.notes}</div>
+      <div style="font-size:0.65rem;color:#64748b;margin-bottom:4px">LSTM FORECAST</div>
+      <div class="fc-row">${fcHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── KPIs ──────────────────────────────────────────────────────────────────────
+function updateKPIs(state){
+  const hot=state.filter(s=>s.lvl>=4).length;
+  const ano=state.filter(s=>s.anomaly).length;
+  const avg=(state.reduce((a,s)=>a+s.lvl,0)/state.length).toFixed(1);
+  document.getElementById('k-hot').textContent=hot;
+  document.getElementById('k-ano').textContent=ano;
+  document.getElementById('k-avg').textContent=avg;
+  document.getElementById('refresh-time').textContent='Live \u2022 Updated '+new Date().toLocaleTimeString();
+}
+
+// ── TICKER ────────────────────────────────────────────────────────────────────
+function updateTicker(state){
+  const msgs=state.map(s=>{
+    let icon=s.lvl>=4?'🔴':s.lvl===3?'🟠':'🟢';
+    return `${icon} ${s.name}: ${LEVEL_LABELS[s.lvl]} (L${s.lvl}) | Flow ${s.flow} veh/min | +15min→L${s.forecasts[0].lvl}`;
+  });
+  document.getElementById('ticker-text').textContent=msgs.join('     ●     ');
+}
+
+// ── MODAL ─────────────────────────────────────────────────────────────────────
+let currentState=[];
+function showModal(id){
+  const seg=currentState.find(s=>s.id===id);
+  if(!seg)return;
+  document.getElementById('modal-title').textContent=seg.name;
+  document.getElementById('modal-body').innerHTML=`
+    <div class="modal-row"><span class="modal-label">Congestion Level</span><span class="modal-val" style="color:${LEVEL_COLORS[seg.lvl]}">${LEVEL_LABELS[seg.lvl]} (L${seg.lvl})</span></div>
+    <div class="modal-row"><span class="modal-label">CCTV Vehicle Density</span><span class="modal-val">${seg.density} veh/100px²</span></div>
+    <div class="modal-row"><span class="modal-label">CCTV Flow Rate</span><span class="modal-val">${seg.flow} vehicles/min</span></div>
+    <div class="modal-row"><span class="modal-label">Maps Speed Ratio</span><span class="modal-val">${(seg.speed*100).toFixed(0)}% of free-flow</span></div>
+    <div class="modal-row"><span class="modal-label">Anomaly Detected</span><span class="modal-val" style="color:${seg.anomaly?'#ef4444':'#22c55e'}">${seg.anomaly?'YES — '+seg.notes:'No'}</span></div>
+    <div class="modal-row"><span class="modal-label">False Positive Filtered</span><span class="modal-val">${seg.fp?'Yes':'No'}</span></div>
+    <div class="modal-row"><span class="modal-label">Fusion Confidence</span><span class="modal-val">${(seg.conf*100).toFixed(0)}%</span></div>
+    <div class="modal-row"><span class="modal-label">LSTM +15min Forecast</span><span class="modal-val" style="color:${LEVEL_COLORS[seg.forecasts[0].lvl]}">L${seg.forecasts[0].lvl} — ${(seg.forecasts[0].p*100).toFixed(0)}% standstill</span></div>
+    <div class="modal-row"><span class="modal-label">LSTM +30min Forecast</span><span class="modal-val" style="color:${LEVEL_COLORS[seg.forecasts[1].lvl]}">L${seg.forecasts[1].lvl} — ${(seg.forecasts[1].p*100).toFixed(0)}% standstill</span></div>
+    <div class="modal-row"><span class="modal-label">LSTM +45min Forecast</span><span class="modal-val" style="color:${LEVEL_COLORS[seg.forecasts[2].lvl]}">L${seg.forecasts[2].lvl} — ${(seg.forecasts[2].p*100).toFixed(0)}% standstill</span></div>
+  `;
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal(){document.getElementById('modal-overlay').classList.remove('show')}
+document.getElementById('modal-overlay').addEventListener('click',function(e){if(e.target===this)closeModal()});
+
+// ── MAIN LOOP ─────────────────────────────────────────────────────────────────
+function refresh(){
+  const state=genState();
+  currentState=state;
+  updateMap(state);
+  updatePanel(state);
+  updateKPIs(state);
+  updateTicker(state);
+}
+
+refresh();
+setInterval(refresh,10000);
+</script>
+</body>
+</html>
