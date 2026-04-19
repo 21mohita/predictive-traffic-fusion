@@ -1,0 +1,11 @@
+opencv-python==4.9.0.80
+ultralytics==8.2.0
+numpy==1.26.4
+pandas==2.2.2
+torch==2.3.0
+scikit-learn==1.4.2
+flask==3.0.3
+folium==0.16.0
+requests==2.31.0
+python-dotenv==1.0.1
+matplotlib==3.8.4
